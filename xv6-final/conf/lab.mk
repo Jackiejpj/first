@@ -1,0 +1,5 @@
+LAB := final
+CPUS ?= 4
+SUPERPAGES ?= 1
+SUPERPAGE_COUNT ?= 16
+ATTACK ?= 0
