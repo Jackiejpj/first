@@ -37,4 +37,8 @@
 #define SYS_backtrace 36
 #define SYS_mmap       37
 #define SYS_munmap     38
-#define SYS_setscheduler 39
+#define SYS_bind 39
+#define SYS_unbind 40
+#define SYS_send 41
+#define SYS_recv 42
+#define SYS_setscheduler 43

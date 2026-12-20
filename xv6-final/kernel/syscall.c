@@ -120,6 +120,10 @@ extern uint64 sys_pgaccess(void);
 extern uint64 sys_kptree(void);
 extern uint64 sys_backtrace(void);
 extern uint64 sys_mmap(void);
+extern uint64 sys_bind(void);
+extern uint64 sys_unbind(void);
+extern uint64 sys_send(void);
+extern uint64 sys_recv(void);
 extern uint64 sys_munmap(void);
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -164,6 +168,10 @@ static uint64 (*syscalls[])(void) = {
 [SYS_rwlktest] sys_rwlktest,
 #endif
 [SYS_mmap]    sys_mmap,
+[SYS_bind] sys_bind,
+[SYS_unbind] sys_unbind,
+[SYS_send] sys_send,
+[SYS_recv] sys_recv,
 [SYS_munmap]  sys_munmap,
 
 };
@@ -209,6 +217,10 @@ static char *syscall_names[] = {
   [SYS_rwlktest] = "rwlktest",
 #endif
   [SYS_mmap]    = "mmap",
+  [SYS_bind] = "bind",
+  [SYS_unbind] = "unbind",
+  [SYS_send] = "send",
+  [SYS_recv] = "recv",
   [SYS_munmap]  = "munmap",
 };
 

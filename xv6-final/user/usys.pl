@@ -59,4 +59,8 @@ entry("kptree");
 entry("backtrace");
 entry("mmap");
 entry("munmap");
+entry("bind");
+entry("unbind");
+entry("send");
+entry("recv");
 entry("setscheduler");

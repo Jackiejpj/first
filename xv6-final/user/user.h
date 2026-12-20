@@ -72,4 +72,8 @@ int backtrace(void);
 int parsemask(const char *, unsigned long *);
 void *mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset);
 int munmap(void *addr, size_t length);
+int bind(int);
+int unbind(int);
+int send(int, unsigned int, int, const char *, int);
+int recv(int, unsigned int *, unsigned short *, char *, int);
 int setscheduler(int, int);

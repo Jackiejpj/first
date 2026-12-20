@@ -34,12 +34,12 @@ kvmmake(void)
   // virtio mmio disk interface
   kvmmap(kpgtbl, VIRTIO0, VIRTIO0, PGSIZE, PTE_R | PTE_W);
 
-#ifdef LAB_NET
+#if defined(LAB_NET) || defined(LAB_FINAL)
   // PCI-E ECAM (configuration space), for pci.c
-  kvmmap(kpgtbl, 0x30000000L, 0x30000000L, 0x10000000, PTE_R | PTE_W);
+  kvmmap(kpgtbl, 0x30000000L, 0x30000000L, 0x100000, PTE_R | PTE_W);
 
-  // pci.c maps the e1000's registers here.
-  kvmmap(kpgtbl, 0x40000000L, 0x40000000L, 0x20000, PTE_R | PTE_W);
+  // Tulip BAR1
+  kvmmap(kpgtbl, 0x40000000L, 0x40000000L, PGSIZE, PTE_R | PTE_W);
 #endif  
 
   // PLIC

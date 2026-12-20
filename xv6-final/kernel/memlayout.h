@@ -69,3 +69,5 @@ struct usyscall {
   int pid;  // Process ID
 };
 #endif
+
+#define TULIP_IRQ 32  // virt 上 PCI 槽 4 的 INTA

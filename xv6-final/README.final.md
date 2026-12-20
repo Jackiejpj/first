@@ -1,4 +1,6 @@
-# xv6 期末任务 1 与任务 3
+# xv6 期末任务 1、2、3 与 mmap（合并版）
+
+本目录是三份代码的合并结果：集成基线（任务 1，含任务 4 mmap）+ 任务 2（Tulip 网卡与 UDP）+ 任务 3（调度类）。虚拟机目录 `~/xv6-final-merged`，本机目录 `D:\xv6\workspace\xv6-final-merged`。
 
 这是在 Ubuntu 24.04 的实验源码上集成的 RISC-V xv6。默认配置启动 4 个 CPU，启用 2 MiB 超级页，并预留 16 个超级页。功能与验收步骤见 [期末验收清单](docs/CHECKLIST.md)。
 
@@ -24,9 +26,11 @@ make test-final SUPERPAGES=1 SUPERPAGE_COUNT=1 CPUS=4
 make test-final CPUS=1
 make test-final ATTACK=1
 make test-full-fs
+make test-final MLFQ=1       # 任务 1 第 ⑧ 项：多核 MLFQ（schedtest/starvetest）
+make test-net                # 任务 2：Tulip 网卡 + UDP 端到端
 ```
 
-`conf/lab.mk` 定义默认值。`SUPERPAGE_COUNT` 可设为 1 至 32，计数覆盖用户超级页池。`SUPERPAGES=0` 关闭内核和用户超级页。变更任何配置都会触发重编译。完整大文件测试使用单核来宾，顺序写入并读回 65,803 个 1 KiB 块，运行时间以分钟计。
+`conf/lab.mk` 定义默认值（含 `MLFQ ?= 0`：默认使用任务 3 的调度类，`MLFQ=1` 切回原多核 MLFQ）。`SUPERPAGE_COUNT` 可设为 1 至 32，计数覆盖用户超级页池。`SUPERPAGES=0` 关闭内核和用户超级页。变更任何配置都会触发重编译。完整大文件测试使用单核来宾，顺序写入并读回 65,803 个 1 KiB 块，运行时间以分钟计。
 
 `ATTACK=1` 用于演示 System calls 实验的 “Attack xv6”：内核释放页时不再填充垃圾，`sbrk()` 分配的页也不清零，`secret` 留下的内容因此能被 `attack` 读回。默认 `ATTACK=0` 的内核会清理这些页，攻击必然失败，这是安全的正常状态。演示步骤：`make qemu ATTACK=1`，再在来宾中运行 `secret abc12345`，然后运行 `attack`，应打印 `abc12345`。
 
@@ -57,6 +61,9 @@ make test-full-fs
 | `mkfs/` | 文件系统镜像生成器 |
 | `conf/lab.mk` | 集成配置及 CPU 与超级页默认值 |
 | `tests/run_final.py` | 启动 QEMU 并核对来宾输出 |
+| `tests/run_net.py` | 任务 2 端到端测试：`make qemu-net` + `udpcheck` + `udp_host.py` |
+| `kernel/tulip.c`、`kernel/net.c`、`kernel/net.h` | 任务 2：Tulip 驱动与 ARP/UDP |
+| `kernel/schedclass.c` | 任务 3：调度类（实时/普通/空闲） |
 | `docs/CHECKLIST.md` | 按任务编号排列的验收清单 |
 | `results/` | Ubuntu 虚拟机上的 QEMU 测试日志 |
 
@@ -80,3 +87,24 @@ make test-full-fs
 用户程序包含 `kernel/types.h`、`kernel/schedinfo.h` 和 `user/user.h`。调用 `setscheduler(SCHED_RT, 1)` 可将自身切换为 1 级实时进程，`setscheduler(SCHED_FAIR, 0)` 恢复默认策略。返回 0 表示成功，非法参数或 MLFQ 模式返回 -1。只能调整自身，不能请求 Idle。新进程默认使用普通类 0 级，exec 保持策略。原有 `setpriority(level)` 只改变当前类内的级别。`schedinfo(&s)` 提供策略、级别、运行 tick、调度次数、虚拟运行时间和当前核的空闲次数。
 
 本实验没有实时权限控制或带宽限制。若实时进程持续占满所有可用 CPU，普通进程可能饥饿。时钟中断负责检查抢占，跨核唤醒没有额外发送 IPI。验收命令见[清单](docs/CHECKLIST.md)。
+
+## 任务 2 网络（Tulip 网卡与 UDP）
+
+详见 [README.lab2.md](README.lab2.md)。要点：`kernel/tulip.c` 完成 PCI 配置、DMA 收发环和中断（IRQ 32，仅交给 CPU 0）；`kernel/net.c` 处理 ARP 和未分片 IPv4 UDP，最多绑定 32 个端口、每端口 16 个包；新增系统调用 `bind/unbind/send/recv`（39–42）。`make qemu` 不接网卡；`make qemu-net` 接入网卡并把主机 UDP 32000/32001 转发到来宾 2000/2001。运行 `make test-net` 自动完成：启动、`udpcheck`、`udp_host.py`，需看到 `tulip: ready`、`host: PASS`、`udpcheck: PASS`。
+
+## 任务 4 mmap
+
+`mmap/munmap`（37/38）。`sys_mmap` 只登记 VMA（每进程 16 个，区间 `[MMAPBASE, MMAPTOP)` 自顶向下分配，堆上限为 `MMAPBASE`），缺页时由 `vma_fault` 分配并从文件读入一页。`MAP_SHARED` 在 `munmap`/`exit` 时只写回 `PTE_D` 置位的页，且不超过文件大小；`MAP_PRIVATE` 在 fork 时复用 COW。`vma_fork` 最后才 `filedup`，`exit`/`exec` 调 `vma_exit` 清理。测试：`mmaptest`（官方）和 `mmapcowtest`（验证私有 COW、脏页回写、共享可见、exec 清理）。
+
+## 系统调用编号（合并后）
+
+22 trace、23 sysinfo、24 interpose、25 sigalarm、26 sigreturn、27 cpupin、28 rwlktest、29 schedinfo、30 setpriority、31 symlink、32 pgpte、33 kpgtbl、34 pgaccess、35 kptree、36 backtrace、37 mmap、38 munmap、39 bind、40 unbind、41 send、42 recv、**43 setscheduler**。
+
+合并时任务 2 与任务 3 各自使用了 39 号，已把任务 3 的 `setscheduler` 改为 43。位掩码为 64 位，`trace`/`sandbox` 可覆盖到 43。
+
+## 合并说明
+
+- 以任务 1（含 mmap）为共同基线做三方合并。冲突只出现在 `syscall.h`、`user/user.h`、`user/usys.pl`、`kernel/defs.h` 的"文件末尾追加"处，已保留双方内容；其余文件（`Makefile`、`proc.c`、`trap.c`、`syscall.c`）自动合并无冲突。
+- 任务 3 的 `MLFQ` 开关默认为 0，所以**默认构建不含 `schedtest`/`starvetest`**。验收任务 1 第 ⑧ 项时用 `make qemu MLFQ=1` 或 `make test-final MLFQ=1`。
+- 默认构建的 `make test-final` 约需 4.5–5 分钟（任务 3 的全局 FIFO 调度队列使整套回归比原先的 95 秒慢），不是合并引入的：任务 3 原版单独运行同样约 266 秒。
+- `rwlktest` 是带时序假设的压力测试，合并后整套回归中出现过一次"读者越过等待的写者"的偶发失败，重跑和连续 8 次均通过。

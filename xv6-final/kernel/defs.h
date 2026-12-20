@@ -223,6 +223,12 @@ pte_t*          pgpte(pagetable_t, uint64);
 int             vma_unmap(struct proc *, uint64, uint64);
 void            vma_exit(struct proc *);
 int             vma_fork(struct proc *, struct proc *);
+void netinit(void);
+void netexit(int);
+void net_rx(char *, int);
+void tulipinit(void);
+void tulipintr(void);
+int tulip_send(char *, int);
 
 // schedclass.c
 void            class_init(void);

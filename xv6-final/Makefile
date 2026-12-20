@@ -4,7 +4,7 @@
 -include conf/lab.mk
 
 .DEFAULT_GOAL := all
-.PHONY: all test-final test-full-fs FORCE
+.PHONY: all test-final test-full-fs test-net FORCE
 all: kernel/kernel fs.img
 
 test-final: all
@@ -13,10 +13,14 @@ test-final: all
 test-full-fs: all
 	python3 tests/run_final.py --qemu "$(QEMU)" --cpus 1 --full-fs
 
+# Task 2: boots with the Tulip NIC and checks UDP end to end (needs python3-pexpect).
+test-net: all
+	python3 tests/run_net.py --cpus "$(CPUS)" --log results/net.log
+
 K=kernel
 U=user
 
-OBJS = \
+OBJS = $K/tulip.o $K/net.o \
   $K/entry.o \
   $K/kalloc.o \
   $K/string.o \
@@ -209,7 +213,7 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h .config-stamp
 # http://www.gnu.org/software/make/manual/html_node/Chained-Rules.html
 .PRECIOUS: %.o
 
-UPROGS=\
+UPROGS=$U/_udpcheck \
 	$U/_cat\
 	$U/_echo\
 	$U/_forktest\
@@ -382,6 +386,11 @@ QEMUOPTS += -device e1000,netdev=net0,bus=pcie.0
 endif
 
 # Keep the base image reproducible while running interactive experiments.
+# 实验二仅在 qemu-net 目标接入网卡，普通 qemu 不占用端口。
+.PHONY: qemu-net
+qemu-net: check-qemu-version $K/kernel fs.img
+	$(QEMU) $(QEMUOPTS) -snapshot -netdev user,id=n2,hostfwd=udp:127.0.0.1:32000-10.0.2.15:2000,hostfwd=udp:127.0.0.1:32001-10.0.2.15:2001 -device tulip,netdev=n2,bus=pcie.0,addr=0x4,mac=52:54:00:12:34:56
+
 qemu: check-qemu-version $K/kernel fs.img
 	$(QEMU) $(QEMUOPTS) -snapshot
 

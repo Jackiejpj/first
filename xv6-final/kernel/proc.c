@@ -610,6 +610,7 @@ kexit(int status)
     panic("init exiting");
   
   // Write back dirty MAP_SHARED pages, unmap VMA PTEs, and release file refs.
+  netexit(p->pid);
   vma_exit(p);
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){
