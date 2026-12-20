@@ -203,14 +203,22 @@ sys_sigreturn(void)
   return p->trapframe->a0; 
 }
 
-// schedinfo(&info): copy the caller's MLFQ level, last CPU and counters out.
+// schedinfo(&info): copy the caller's scheduling policy, last CPU and counters out.
 uint64
 sys_schedinfo(void)
 {
   uint64 addr;
   argaddr(0, &addr);
   struct proc *p = myproc();
+  push_off();
   struct schedinfo info = {
+#if !XV6_MLFQ
+    .policy = p->policy,
+    .vruntime = p->vruntime,
+    .idle_entries = idle_entries(cpuid()),
+#else
+    .policy = SCHED_MLFQ,
+#endif
     .pid = p->pid,
     .priority = p->priority,
     .last_cpu = p->last_cpu,
@@ -218,12 +226,13 @@ sys_schedinfo(void)
     .run_ticks = p->run_ticks,
     .dispatches = p->dispatches,
   };
+  pop_off();
   if(copyout(p->pagetable, addr, (char *)&info, sizeof(info)) < 0)
     return -1;
   return 0;
 }
 
-// setpriority(level): move the caller to MLFQ level 0..NQUEUE-1 and yield.
+// setpriority(level): change the caller's priority to 0..NQUEUE-1 and yield.
 uint64
 sys_setpriority(void)
 {
@@ -232,14 +241,14 @@ sys_setpriority(void)
   return proc_setpriority(priority);
 }
 #ifdef LAB_LOCK
-// cpupin(cpu): keep the caller on one CPU's run queue (-1 = unpin).
+// cpupin(cpu): limit the caller to one CPU (-1 = unpin).
 uint64
 sys_cpupin(void)
 {
   int id;
   argint(0, &id);
-  // -1 unpins. Only harts that actually booted have a scheduler draining
-  // their queue; pinning to any other id would strand the process forever.
+  // -1 unpins. Only harts that actually booted can run
+  // pinned tasks; pinning to any other id would strand the process forever.
   if(id < -1 || id >= __atomic_load_n(&ncpu_online, __ATOMIC_ACQUIRE))
     return -1;
 
@@ -353,4 +362,17 @@ sys_pgaccess(void){
   }
 
   return 0;
+}
+
+uint64
+sys_setscheduler(void)
+{
+#if XV6_MLFQ
+  return -1;
+#else
+  int policy, priority;
+  argint(0, &policy);
+  argint(1, &priority);
+  return proc_setscheduler(policy, priority);
+#endif
 }

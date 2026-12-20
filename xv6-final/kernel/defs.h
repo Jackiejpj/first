@@ -223,3 +223,10 @@ pte_t*          pgpte(pagetable_t, uint64);
 int             vma_unmap(struct proc *, uint64, uint64);
 void            vma_exit(struct proc *);
 int             vma_fork(struct proc *, struct proc *);
+
+// schedclass.c
+void            class_init(void);
+void            class_enqueue(struct proc*);
+struct proc*    class_pick(int);
+uint64          idle_entries(int);
+int             proc_setscheduler(int, int);

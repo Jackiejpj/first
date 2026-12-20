@@ -183,17 +183,19 @@ kerneltrap()
 void
 clockintr()
 {
-  int boost = 0;
   if(cpuid() == 0){
     acquire(&tickslock);
     ticks++;
-    boost = (ticks % BOOST_INTERVAL) == 0;
+#if XV6_MLFQ
+    int boost = (ticks % BOOST_INTERVAL) == 0;
+#endif
     wakeup(&ticks);
     release(&tickslock);
+#if XV6_MLFQ
+    if(boost)
+      scheduler_boost();
+#endif
   }
-
-  if(boost)
-    scheduler_boost();
 
   // ask for the next timer interrupt. this also clears
   // the interrupt request. 1000000 is about a tenth

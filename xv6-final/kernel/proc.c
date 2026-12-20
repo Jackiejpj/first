@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "schedinfo.h"
 
 struct cpu cpus[NCPU];
 
@@ -15,6 +16,7 @@ struct proc *initproc;
 int nextpid = 1;
 struct spinlock pid_lock;
 
+#if XV6_MLFQ
 static const int quantum[NQUEUE] = {1, 2, 4, 8};
 
 struct runqueue {
@@ -33,6 +35,8 @@ static char *rq_names[NCPU] = {
   "rq0", "rq1", "rq2", "rq3", "rq4", "rq5", "rq6", "rq7"
 };
 
+#endif
+
 extern void forkret(void);
 static void freeproc(struct proc *p);
 
@@ -44,6 +48,7 @@ extern char trampoline[]; // trampoline.S
 // must be acquired before any p->lock.
 struct spinlock wait_lock;
 
+#if XV6_MLFQ
 // Append a RUNNABLE process to a CPU's queue. The caller holds p->lock.
 static void
 rq_push(struct proc *p, int cpu)
@@ -204,6 +209,14 @@ scheduler_boost(void)
   }
 }
 
+#else
+static void
+rq_push(struct proc *p, int cpu)
+{
+  class_enqueue(p);
+}
+#endif
+
 // Allocate a page for each process's kernel stack.
 // Map it high in memory, followed by an invalid
 // guard page.
@@ -229,8 +242,12 @@ procinit(void)
   
   initlock(&pid_lock, "nextpid");
   initlock(&wait_lock, "wait_lock");
+#if XV6_MLFQ
   for(int i = 0; i < NCPU; i++)
     initlock(&runqueues[i].lock, rq_names[i]);
+#else
+  class_init();
+#endif
   for(p = proc; p < &proc[NPROC]; p++) {
       initlock(&p->lock, "proc");
       p->state = UNUSED;
@@ -311,7 +328,12 @@ found:
   p->slice_ticks = 0;
   p->last_cpu = cpuid();
   p->on_rq = 0;
+#if XV6_MLFQ
   p->boost_seen = __atomic_load_n(&boost_generation, __ATOMIC_ACQUIRE);
+#else
+  p->policy = SCHED_FAIR;
+  p->vruntime = 0;
+#endif
   p->run_ticks = 0;
   p->dispatches = 0;
   p->rq_next = 0;
@@ -695,15 +717,17 @@ scheduler(void)
     intr_on();
     intr_off();
 
+#if XV6_MLFQ
     struct proc *p = rq_pop_local(id);
     if(p == 0)
       p = rq_steal(id);
-
-    if(p == 0) {
-      // nothing to run; stop running on this core until an interrupt.
+    if(!p)
       asm volatile("wfi");
+#else
+    struct proc *p = class_pick(id);
+#endif
+    if(!p)
       continue;
-    }
 
     acquire(&p->lock);
     if(p->state != RUNNABLE || p->on_rq)
@@ -723,6 +747,7 @@ scheduler(void)
   }
 }
 
+#if XV6_MLFQ
 int
 scheduler_tick(void)
 {
@@ -761,6 +786,14 @@ proc_setpriority(int priority)
   yield();
   return 0;
 }
+
+#else
+int
+proc_setpriority(int priority)
+{
+  return proc_setscheduler(myproc()->policy, priority);
+}
+#endif
 
 // Switch to scheduler.  Must hold only p->lock
 // and have changed proc->state. Saves and restores

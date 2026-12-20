@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--pool", type=int, default=16)
     parser.add_argument("--attack", type=int, default=0, choices=(0, 1),
                         help="kernel was built with ATTACK=1")
+    parser.add_argument("--mlfq", type=int, default=0, choices=(0, 1))
     parser.add_argument("--full-fs", action="store_true")
     parser.add_argument("--log", type=Path)
     args = parser.parse_args()
@@ -74,15 +75,21 @@ def main():
                 ("rwlktest", [r"rwlktest: 4/4 CPUs succeeded"], 60),
                 # The kernel test resets its barrier, so a second run works too.
                 ("rwlktest", [r"rwlktest: 4/4 CPUs succeeded"], 60),
-                ("schedtest", [r"mlfq priority=3", r"workers used [2-8] CPU",
-                               r"schedtest: PASS"], 90),
-                ("starvetest", [r"starvetest: PASS"], 90),
                 ("kalloctest", [fr"test{i} OK" for i in range(1, 5)], 300),
             ])
         else:
-            command = "schedtest single" if args.cpus == 1 else "schedtest"
-            cases.append((command, [r"schedtest: PASS"], 90))
             cases.append(("rwlktest", [r"needs at least 4 CPUs"], 20))
+        if args.mlfq:
+            command = "schedtest single" if args.cpus == 1 else "schedtest"
+            checks = [r"mlfq priority=3", r"schedtest: PASS"]
+            if args.cpus > 1:
+                checks.append(r"workers used [2-8] CPU")
+            cases.insert(0, (command, checks, 90))
+            if args.cpus >= 4:
+                cases.insert(1, ("starvetest", [r"starvetest: PASS"], 90))
+        else:
+            cases.insert(0, ("classtest", [fr"idle on {args.cpus} CPU",
+                                           r"classtest: PASS"], 60))
         if args.attack:
             # Syscall lab "Attack xv6", only meaningful in an ATTACK=1 build.
             cases.extend([

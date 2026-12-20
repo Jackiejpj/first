@@ -1,4 +1,4 @@
-# xv6 期末任务 1
+# xv6 期末任务 1 与任务 3
 
 这是在 Ubuntu 24.04 的实验源码上集成的 RISC-V xv6。默认配置启动 4 个 CPU，启用 2 MiB 超级页，并预留 16 个超级页。功能与验收步骤见 [期末验收清单](docs/CHECKLIST.md)。
 
@@ -66,3 +66,17 @@ make test-full-fs
 - `xv6-pgtbl-work` 提供页表树、页表项查询、访问位、共享 PID 页和超级页映射。`Desktop/xv6-labs-2025-cow` 提供 COW 实现与回归用例。集成后普通页走每核空闲链表，超级页有独立池，二者共用物理页引用计数。
 - `Desktop/xv6-labs-2025-fs` 提供二级间接块和课程版符号链接。符号链接等新系统调用统一分配编号 31–36，trace 和 sandbox 使用 64 位掩码。
 - `oscheck`、`sysstat` 和 `vmmeta` 提供可直接现场运行的验收入口。`oscheck` 覆盖时钟中断（`pause`/`uptime` 与 `sigalarm` 回调）、进程管理（fork/wait、exec 传参、kill 阻塞进程）、管道 IPC（内容、EOF、超出管道缓冲区的流控）、同步与互斥（管道屏障、基于 `link()` 的互斥锁保护共享计数器）以及目录和文件元数据。Linux Rust 用户态实验和 Linux 内核模块属于 Ubuntu 实验环境，xv6 的对应能力由本项目内的 RISC-V 代码提供。
+
+## 任务 3 调度类
+
+默认构建启用 `kernel/schedclass.c`。所有 CPU 共用一个 FIFO 就绪队列，选择时跳过绑定到其他 CPU 的任务。队列最多容纳 NPROC 个进程，线性扫描便于核对顺序，但共享锁会限制多核扩展性。调度器先取出进程，再释放队列锁、获取进程锁。让出 CPU 的进程完成上下文切换后才重新入队。
+
+| 调度类 | 选择和抢占规则 |
+|---|---|
+| `rt_sched_class` | 先选实时进程，0 级最高，3 级最低。同级按 FIFO 轮转，每片 3 个 tick。出现更高优先级任务时，在下一次调度或时钟中断抢占，无需等时间片结束。 |
+| `fair_sched_class` | 简化 CFS，每个 tick 重选虚拟运行时间最少的普通进程。同值按入队顺序选择。0 至 3 级每 tick 分别增加 1、2、4、8，持续竞争同一 CPU 时目标份额比为 8∶4∶2∶1。新建和唤醒任务入队时对齐到当前虚拟时间下界，避免睡眠积累过多优势。 |
+| `idle_sched_class` | 每核一个内核空闲任务，复用调度器栈，不占用户进程槽。没有符合绑核条件的就绪任务时执行 `wfi`，中断后重新选择。 |
+
+用户程序包含 `kernel/types.h`、`kernel/schedinfo.h` 和 `user/user.h`。调用 `setscheduler(SCHED_RT, 1)` 可将自身切换为 1 级实时进程，`setscheduler(SCHED_FAIR, 0)` 恢复默认策略。返回 0 表示成功，非法参数或 MLFQ 模式返回 -1。只能调整自身，不能请求 Idle。新进程默认使用普通类 0 级，exec 保持策略。原有 `setpriority(level)` 只改变当前类内的级别。`schedinfo(&s)` 提供策略、级别、运行 tick、调度次数、虚拟运行时间和当前核的空闲次数。
+
+本实验没有实时权限控制或带宽限制。若实时进程持续占满所有可用 CPU，普通进程可能饥饿。时钟中断负责检查抢占，跨核唤醒没有额外发送 IPI。验收命令见[清单](docs/CHECKLIST.md)。

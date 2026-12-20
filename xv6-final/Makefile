@@ -8,7 +8,7 @@
 all: kernel/kernel fs.img
 
 test-final: all
-	python3 tests/run_final.py --qemu "$(QEMU)" --cpus "$(CPUS)" --superpages "$(SUPERPAGES)" --pool "$(SUPERPAGE_COUNT)" --attack "$(ATTACK)"
+	python3 tests/run_final.py --qemu "$(QEMU)" --cpus "$(CPUS)" --superpages "$(SUPERPAGES)" --pool "$(SUPERPAGE_COUNT)" --attack "$(ATTACK)" --mlfq "$(MLFQ)"
 
 test-full-fs: all
 	python3 tests/run_final.py --qemu "$(QEMU)" --cpus 1 --full-fs
@@ -117,6 +117,12 @@ XCFLAGS += -DXV6_SUPERPAGES=$(SUPERPAGES) -DXV6_SUPERPAGE_COUNT=$(SUPERPAGE_COUN
 # attack/secret exercise can be demonstrated. The default kernel stays safe.
 XCFLAGS += -DXV6_ATTACK=$(ATTACK)
 endif
+
+ifeq ($(filter $(MLFQ),0 1),)
+$(error MLFQ must be 0 or 1)
+endif
+XCFLAGS += -DXV6_MLFQ=$(MLFQ)
+OBJS += $K/schedclass.o
 
 # Recompile on a config switch even when source timestamps stay the same.
 .config-stamp: FORCE
@@ -295,9 +301,12 @@ endif
 ifneq ($(filter $(LAB),lock final),)
 UPROGS += \
 	$U/_kalloctest\
-	$U/_rwlktest\
-	$U/_schedtest\
-	$U/_starvetest
+	$U/_rwlktest
+ifeq ($(MLFQ),1)
+UPROGS += $U/_schedtest $U/_starvetest
+else
+UPROGS += $U/_classtest
+endif
 endif
 
 ifneq ($(filter $(LAB),fs final),)
@@ -344,7 +353,7 @@ clean:
 	$K/kernel fs.img \
 	mkfs/mkfs .gdbinit \
         $U/usys.S \
-	$(UPROGS)
+	$(UPROGS) $U/_schedtest $U/_starvetest $U/_classtest
 
 # try to generate a unique GDB port
 GDBPORT = $(shell expr `id -u` % 5000 + 25000)

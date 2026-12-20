@@ -57,6 +57,7 @@ main(void)
       volatile uint64 x = 0;
       for(int i = 0; i < 1000; i++)
         x += i;
+      (void)x;
     }
   }
   if(hog < 0){

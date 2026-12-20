@@ -23,7 +23,7 @@ Ubuntu 终端运行 `cd ~/xv6-final && make -j4 && make qemu`。下表的来宾�
 | ⑤ | Trap Backtrace 与定时器 | `bttest`、`alarmtest` | 输出 3 个内核返回地址，依次位于 sysproc.c、syscall.c、trap.c；告警测试 `test0 passed` 至 `test3 passed` |
 | ⑥ | COW | `cowtest`、`pgtbltest` | 普通页写故障、内核写入用户缓冲区、父子隔离与超级页 COW 通过 |
 | ⑦ | 多核分配器与读写锁 | `kalloctest`、`rwlktest` | 分配器 `test1 OK` 至 `test4 OK`，读写锁 `4/4 CPUs succeeded` |
-| ⑧ | 多核多级反馈队列 | `schedtest`、`starvetest` | CPU 密集进程降到第 3 级，高优先级任务抢占，工作进程使用多个 CPU，低优先级进程经提升后完成 |
+| ⑧ | 多核多级反馈队列（`make qemu MLFQ=1`） | `schedtest`、`starvetest` | CPU 密集进程降到第 3 级，高优先级任务抢占，工作进程使用多个 CPU，低优先级进程经提升后完成 |
 | ⑨ | 大文件 | `usertests writebig`；Ubuntu 中运行 `make test-full-fs` | 前者跨越二级间接块边界并测试删除，后者写入并逐块读回 65,803 块 |
 | ⑨ | 符号链接 | `symlinktest` 或 `ln -s README rdlink` 后运行 `cat rdlink` | 普通与并发测试通过，支持打开时跟随、`O_NOFOLLOW` 和链接循环检查 |
 | ①–⑨ | 集成修复回归 | `regress`（或 `regress symlink`/`cpupin`/`sandbox`/`alarm` 单项） | `regress: ALL PASS`。依次验证：未以 NUL 结尾的符号链接仍可正确解析、`cpupin` 只接受已启动的 CPU、沙箱放行路径被清除后 `open("")` 仍被拦截、exec 清除旧程序的 alarm |
@@ -45,3 +45,7 @@ Ubuntu 终端运行 `cd ~/xv6-final && make -j4 && make qemu`。下表的来宾�
 - 沙箱按进程配置系统调用位图并继承到子进程。open 和 exec 的路径例外按字符串匹配，作用范围是 xv6 课程实验中的系统调用过滤。
 - 符号链接沿用课程版语义，在 open 时解析末级链接，支持 O_NOFOLLOW。相对目标按调用进程工作目录解析。目录路径中间部分和 exec 使用原有 xv6 路径解析。
 - 期末默认模式的测试针对 4 个 QEMU hart。回归日志中的 ELF RWX 链接警告来自现有链接规则。
+
+## 任务 3 进程调度
+
+默认配置运行 `make qemu`，在 xv6 中输入 `classtest`。测试检查参数校验、普通进程的虚拟运行时间、同级轮转、实时进程抢占和逐核空闲计数，最后应显示 `classtest: PASS`。自动验收使用 `make test-final CPUS=1` 和 `make test-final CPUS=4`。任务 1 第 ⑧ 项单独运行 `make test-final MLFQ=1 CPUS=4`。

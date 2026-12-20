@@ -110,7 +110,9 @@ struct proc {
 #ifdef LAB_LOCK
   int pinned_cpu;  // -1: any CPU; otherwise only the specified CPU.
 #endif
-  int priority;                // 0 is highest, NQUEUE-1 is lowest.
+  int policy;                  // SCHED_FAIR or SCHED_RT
+  uint64 vruntime;             // Weighted CPU time for fair scheduling
+  int priority;                // 0 is highest within the policy.
   int slice_ticks;             // Ticks consumed in the current time slice.
   int last_cpu;                // CPU on which this process last ran.
   int on_rq;                   // Protected by the owning runqueue lock.

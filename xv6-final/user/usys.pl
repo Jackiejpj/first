@@ -59,3 +59,4 @@ entry("kptree");
 entry("backtrace");
 entry("mmap");
 entry("munmap");
+entry("setscheduler");
