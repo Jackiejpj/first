@@ -108,6 +108,7 @@ extern uint64 sys_sigalarm(void);
 extern uint64 sys_sigreturn(void);
 extern uint64 sys_schedinfo(void);
 extern uint64 sys_setpriority(void);
+extern uint64 sys_setscheduler(void);
 #ifdef LAB_LOCK
 extern uint64 sys_cpupin(void);
 extern uint64 sys_rwlktest(void);
@@ -151,6 +152,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_sigreturn] sys_sigreturn,
 [SYS_schedinfo] sys_schedinfo,
 [SYS_setpriority] sys_setpriority,
+[SYS_setscheduler] sys_setscheduler,
 [SYS_symlink] sys_symlink,
 [SYS_pgpte] sys_pgpte,
 [SYS_kpgtbl] sys_kpgtbl,
@@ -195,6 +197,7 @@ static char *syscall_names[] = {
   [SYS_sigreturn] = "sigreturn",
   [SYS_schedinfo] = "schedinfo",
   [SYS_setpriority] = "setpriority",
+  [SYS_setscheduler] = "setscheduler",
   [SYS_symlink] = "symlink",
   [SYS_pgpte] = "pgpte",
   [SYS_kpgtbl] = "kpgtbl",

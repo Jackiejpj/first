@@ -21,6 +21,7 @@ busy_for(int ticks)
   while(uptime() - start < ticks)
     for(int i = 0; i < 1000; i++)
       work += i;
+  (void)work;
 }
 
 static void
