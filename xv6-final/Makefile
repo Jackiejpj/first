@@ -126,7 +126,12 @@ ifeq ($(filter $(MLFQ),0 1),)
 $(error MLFQ must be 0 or 1)
 endif
 XCFLAGS += -DXV6_MLFQ=$(MLFQ)
-OBJS += $K/schedclass.o
+OBJS += $K/schedclass.o $K/rustmem.o
+
+RUSTC ?= rustc
+$K/rustmem.o: $K/rust/lib.rs
+	$(RUSTC) --edition=2021 --target riscv64gc-unknown-none-elf --crate-type lib \
+	  --emit=obj -C panic=abort -C force-frame-pointers=yes -O -o $@ $<
 
 # Recompile on a config switch even when source timestamps stay the same.
 .config-stamp: FORCE
@@ -213,7 +218,7 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h .config-stamp
 # http://www.gnu.org/software/make/manual/html_node/Chained-Rules.html
 .PRECIOUS: %.o
 
-UPROGS=$U/_udpcheck \
+UPROGS=$U/_rustmemtest $U/_udpcheck \
 	$U/_cat\
 	$U/_echo\
 	$U/_forktest\
@@ -471,3 +476,9 @@ check-qemu-version:
 		echo "ERROR: Need qemu version >= $(MIN_QEMU_VERSION)"; \
 		exit 1; \
 	fi
+
+.PHONY: test-rust
+test-rust:
+	@set -e; binary=$$(mktemp); trap 'rm -f "$$binary"' EXIT; \
+	  $(RUSTC) --edition=2021 --test kernel/rust/lib.rs -o "$$binary"; \
+	  "$$binary"

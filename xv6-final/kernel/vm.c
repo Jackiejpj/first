@@ -6,6 +6,7 @@
 #include "defs.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "rustmem.h"
 #include "fs.h"
 #include "sleeplock.h"
 #include "file.h"
@@ -923,22 +924,6 @@ vma_fault(pagetable_t pagetable, struct vma *v, uint64 va, int read)
     return 0;
   }
 
-  // Lazy allocation: allocate one 4 KiB page, zero-fill (for partial tail
-  // past EOF), read file data, and map with VMA permissions.
-  uint64 mem = (uint64)kalloc();
-  if(mem == 0)
-    return 0;
-  memset((void *)mem, 0, PGSIZE);
-
-  uint64 file_off = v->offset + (va - v->addr);
-  ilock(v->f->ip);
-  int r = readi(v->f->ip, 0, mem, file_off, PGSIZE);
-  iunlock(v->f->ip);
-  if(r < 0){
-    kfree((void *)mem);
-    return 0;
-  }
-
   int perm = PTE_U;
   if(v->prot & PROT_READ)
     perm |= PTE_R;
@@ -948,11 +933,11 @@ vma_fault(pagetable_t pagetable, struct vma *v, uint64 va, int read)
     // RISC-V Sv39 forbids (R=0, W=1) leaf PTEs, so writable always includes R.
     perm |= PTE_W | PTE_R;
 
-  if(mappages(pagetable, va, PGSIZE, mem, perm) != 0){
-    kfree((void *)mem);
+  // Rust owns the temporary page until the single-page mapping succeeds.
+  uint64 delta = va - v->addr;
+  if(v->offset > 0xffffffffULL || delta > 0xffffffffULL - v->offset)
     return 0;
-  }
-  return mem;
+  return rust_fault(pagetable, va, v->f->ip, v->offset + delta, perm);
 }
 
 // Handle a user page fault (from usertrap, or from copyin/copyout):

@@ -6,6 +6,8 @@
 
 ## 构建与启动
 
+任务 5 的 Rust 内存组件需要先执行 `rustup target add riscv64gc-unknown-none-elf`。详见 [Rust 内存管理与测试](docs/task5-rust.md)。
+
 在源码目录运行以下命令。虚拟机已有 GNU Make、RISC-V GCC/binutils、QEMU、Perl、bc、Python 3 和 pexpect。其他 Ubuntu 24.04 机器可用下列软件包配置环境。
 
 ```bash
