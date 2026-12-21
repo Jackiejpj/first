@@ -16,6 +16,8 @@
 #include "sleeplock.h"
 #include "file.h"
 #include "fcntl.h"
+#include "syscall.h"
+#include "sandbox.h"
 
 // Fetch the nth word-sized system call argument as a file descriptor
 // and return both the descriptor and the corresponding struct file.
@@ -66,6 +68,52 @@ sys_dup(void)
   return fd;
 }
 
+static int
+blocked(struct inode *ip, int writing)
+{
+  struct proc *p = myproc();
+  if(writing && (p->restrictions & SB_READONLY))
+    return 1;
+  return ip == p->protected_ip && (writing || (p->restrictions & SB_HIDE));
+}
+
+uint64
+sys_sbpolicy(void)
+{
+  struct proc *p = myproc();
+  int mode;
+  uint64 mask;
+  struct inode *ip = 0;
+  argint(0, &mode);
+  argaddr(2, &mask);
+  if(mode & ~(SB_READONLY | SB_FILE_RO | SB_HIDE))
+    return -1;
+  if(mode & (SB_FILE_RO | SB_HIDE)){
+    struct file *f;
+    if(argfd(1, 0, &f) < 0 || f->type != FD_INODE || f->ip->type != T_FILE)
+      return -1;
+    ip = f->ip;
+    if(p->protected_ip && p->protected_ip != ip)
+      return -1;
+  }
+  // Already mapped pages bypass syscall checks. Fail before changing policy.
+  for(int i = 0; i < NVMA; i++){
+    struct vma *v = &p->vmas[i];
+    if(!v->used || (!(mode & SB_READONLY) && ip != v->f->ip))
+      continue;
+    if(((mode & SB_HIDE) && ip == v->f->ip) ||
+       (v->flags == MAP_SHARED && (v->prot & PROT_WRITE)))
+      return -1;
+  }
+  if(ip && !p->protected_ip)
+    p->protected_ip = idup(ip);
+  if(mode & SB_READONLY)
+    mask |= SB_NAMESPACE;
+  p->restrictions |= mode;
+  p->denied |= (mask & ~SB_BIT(exit)) | SB_BIT(sbaudit);
+  return 0;
+}
+
 uint64
 sys_read(void)
 {
@@ -77,6 +125,8 @@ sys_read(void)
   argint(2, &n);
   if(argfd(0, 0, &f) < 0)
     return -1;
+  if(f->type == FD_INODE && blocked(f->ip, 0))
+    return sbdeny(SYS_read);
   return fileread(f, p, n);
 }
 
@@ -92,6 +142,8 @@ sys_write(void)
   if(argfd(0, 0, &f) < 0)
     return -1;
 
+  if(f->type == FD_INODE && blocked(f->ip, 1))
+    return sbdeny(SYS_write);
   return filewrite(f, p, n);
 }
 
@@ -143,6 +195,11 @@ sys_link(void)
     return -1;
   }
 
+  if(ip == myproc()->protected_ip){
+    iunlockput(ip);
+    end_op();
+    return sbdeny(SYS_link);
+  }
   ip->nlink++;
   iupdate(ip);
   iunlock(ip);
@@ -213,6 +270,12 @@ sys_unlink(void)
     goto bad;
   ilock(ip);
 
+  if(ip == myproc()->protected_ip){
+    iunlockput(ip);
+    iunlockput(dp);
+    end_op();
+    return sbdeny(SYS_unlink);
+  }
   if(ip->nlink < 1)
     panic("unlink: nlink < 1");
   if(ip->type == T_DIR && !isdirempty(ip)){
@@ -344,6 +407,10 @@ sys_open(void)
 
   begin_op();
 
+  if((omode & O_CREATE) && (myproc()->restrictions & SB_READONLY)){
+    end_op();
+    return sbdeny(SYS_open);
+  }
   if(omode & O_CREATE){
     ip = create(path, T_FILE, 0, 0);
     if(ip == 0){
@@ -388,6 +455,11 @@ sys_open(void)
     }
   }
 
+  if(ip->type != T_DEVICE && blocked(ip, omode & (O_WRONLY|O_RDWR|O_TRUNC))){
+    iunlockput(ip);
+    end_op();
+    return sbdeny(SYS_open);
+  }
   if(ip->type == T_DEVICE && (ip->major < 0 || ip->major >= NDEV)){
     iunlockput(ip);
     end_op();
@@ -616,6 +688,8 @@ sys_mmap(void)
     return (uint64)-1;
   if(f->type != FD_INODE)
     return (uint64)-1;
+  if(blocked(f->ip, flags == MAP_SHARED && (prot & PROT_WRITE)))
+    return sbdeny(SYS_mmap);
   if(flags != MAP_SHARED && flags != MAP_PRIVATE)
     return (uint64)-1;
   if(prot == 0 || (prot & ~(PROT_READ | PROT_WRITE | PROT_EXEC)) != 0)

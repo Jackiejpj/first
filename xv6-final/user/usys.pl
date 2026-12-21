@@ -64,3 +64,5 @@ entry("unbind");
 entry("send");
 entry("recv");
 entry("setscheduler");
+entry("sbpolicy");
+entry("sbaudit");

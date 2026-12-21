@@ -42,3 +42,5 @@
 #define SYS_send 41
 #define SYS_recv 42
 #define SYS_setscheduler 43
+#define SYS_sbpolicy 44
+#define SYS_sbaudit 45

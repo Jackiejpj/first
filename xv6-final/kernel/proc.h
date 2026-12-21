@@ -134,6 +134,9 @@ struct proc {
   uint64 sandbox_mask;
   char sandbox_path[MAXPATH];
   int sandbox_set;
+  uint64 denied;               // unconditional, independent of interpose exceptions
+  int restrictions;
+  struct inode *protected_ip;  // pinned across close, fork and exec
 
   int alarm_interval;         //>0 use
   int alarm_elapsed;          //the number of ticks

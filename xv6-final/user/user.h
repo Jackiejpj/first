@@ -77,3 +77,7 @@ int unbind(int);
 int send(int, unsigned int, int, const char *, int);
 int recv(int, unsigned int *, unsigned short *, char *, int);
 int setscheduler(int, int);
+
+struct sbevent;
+int sbpolicy(int, int, unsigned long);
+int sbaudit(int, struct sbevent*);
