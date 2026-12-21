@@ -341,6 +341,9 @@ found:
   p->sandbox_mask = 0;
   p->sandbox_path[0] = 0;
   p->sandbox_set = 0;
+  p->denied = 0;
+  p->restrictions = 0;
+  p->protected_ip = 0;
   p->alarm_interval = 0;
   p->alarm_elapsed = 0;
   p->alarm_handler = 0;
@@ -564,6 +567,10 @@ kfork(void)
     if(p->ofile[i])
       np->ofile[i] = filedup(p->ofile[i]);
   np->cwd = idup(p->cwd);
+  np->denied = p->denied;
+  np->restrictions = p->restrictions;
+  if(p->protected_ip)
+    np->protected_ip = idup(p->protected_ip);
 
   safestrcpy(np->name, p->name, sizeof(p->name));
 
@@ -622,6 +629,10 @@ kexit(int status)
   }
 
   begin_op();
+  if(p->protected_ip){
+    iput(p->protected_ip);
+    p->protected_ip = 0;
+  }
   iput(p->cwd);
   end_op();
   p->cwd = 0;

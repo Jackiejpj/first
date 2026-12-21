@@ -240,6 +240,8 @@ UPROGS=$U/_udpcheck \
 	$U/_find\
 	$U/_trace\
 	$U/_sysinfotest\
+	$U/_seclog\
+	$U/_sbsecure\
 	$U/_sandbox\
 	$U/_sbtest\
 	$U/_oscheck\

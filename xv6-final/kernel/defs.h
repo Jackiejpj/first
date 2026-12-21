@@ -236,3 +236,6 @@ void            class_enqueue(struct proc*);
 struct proc*    class_pick(int);
 uint64          idle_entries(int);
 int             proc_setscheduler(int, int);
+
+void auditinit(void);
+int sbdeny(int);

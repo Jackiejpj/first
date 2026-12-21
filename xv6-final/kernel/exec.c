@@ -6,6 +6,8 @@
 #include "proc.h"
 #include "defs.h"
 #include "elf.h"
+#include "sandbox.h"
+#include "syscall.h"
 
 static int loadseg(pde_t *, uint64, struct inode *, uint, uint);
 
@@ -43,6 +45,11 @@ kexec(char *path, char **argv)
     return -1;
   }
   ilock(ip);
+
+  if((p->restrictions & SB_HIDE) && ip == p->protected_ip){
+    sbdeny(SYS_exec);
+    goto bad;
+  }
 
   // Read the ELF header.
   if(readi(ip, 0, (uint64)&elf, 0, sizeof(elf)) != sizeof(elf))

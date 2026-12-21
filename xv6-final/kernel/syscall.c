@@ -6,6 +6,7 @@
 #include "proc.h"
 #include "syscall.h"
 #include "defs.h"
+#include "sandbox.h"
 
 // Fetch the uint64 at addr from the current process.
 int
@@ -104,6 +105,8 @@ extern uint64 sys_close(void);
 extern uint64 sys_trace(void);
 extern uint64 sys_sysinfo(void);
 extern uint64 sys_interpose(void);
+extern uint64 sys_sbaudit(void);
+extern uint64 sys_sbpolicy(void);
 extern uint64 sys_sigalarm(void);
 extern uint64 sys_sigreturn(void);
 extern uint64 sys_schedinfo(void);
@@ -152,6 +155,8 @@ static uint64 (*syscalls[])(void) = {
 [SYS_trace]   sys_trace,
 [SYS_sysinfo] sys_sysinfo,
 [SYS_interpose] sys_interpose,
+[SYS_sbaudit] sys_sbaudit,
+[SYS_sbpolicy] sys_sbpolicy,
 [SYS_sigalarm] sys_sigalarm,
 [SYS_sigreturn] sys_sigreturn,
 [SYS_schedinfo] sys_schedinfo,
@@ -201,6 +206,8 @@ static char *syscall_names[] = {
   [SYS_trace]   = "trace",
   [SYS_sysinfo] = "sysinfo",
   [SYS_interpose] = "interpose",
+  [SYS_sbaudit] = "sbaudit",
+  [SYS_sbpolicy] = "sbpolicy",
   [SYS_sigalarm] = "sigalarm",
   [SYS_sigreturn] = "sigreturn",
   [SYS_schedinfo] = "schedinfo",
@@ -235,6 +242,8 @@ sandbox_denied(struct proc *p, int num)
 {
   char path[MAXPATH];
 
+  if(p->denied & (1ULL << num))
+    return 1;
   if((p->sandbox_mask & (1ULL << num)) == 0)
     return 0;
 
@@ -257,7 +266,7 @@ syscall(void)
   num = p->trapframe->a7;
   if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
     if(sandbox_denied(p, num))
-      ret = -1;
+      ret = sbdeny(num);
     else
       ret = syscalls[num]();
 
@@ -272,4 +281,46 @@ syscall(void)
            p->pid, p->name, num);
     p->trapframe->a0 = -1;
   }
+}
+
+static struct spinlock auditlock;
+static struct sbevent history[SB_HISTORY];
+static uint64 sequence;
+
+void
+auditinit(void)
+{
+  initlock(&auditlock, "audit");
+}
+
+int
+sbdeny(int num)
+{
+  struct proc *p = myproc();
+  acquire(&auditlock);
+  struct sbevent *e = &history[sequence % SB_HISTORY];
+  e->sequence = ++sequence;
+  e->pid = p->pid;
+  safestrcpy(e->name, p->name, sizeof(e->name));
+  safestrcpy(e->call, syscall_names[num], sizeof(e->call));
+  release(&auditlock);
+  return -1;
+}
+
+// Read by age, newest first. Never copy to user memory under the spinlock.
+uint64
+sys_sbaudit(void)
+{
+  int age;
+  uint64 dst;
+  argint(0, &age);
+  argaddr(1, &dst);
+  if(age < 0 || age >= SB_HISTORY)
+    return -1;
+  acquire(&auditlock);
+  struct sbevent e = history[(sequence - 1 - age) % SB_HISTORY];
+  release(&auditlock);
+  if(!e.sequence)
+    return 0;
+  return copyout(myproc()->pagetable, dst, (char*)&e, sizeof(e)) < 0 ? -1 : 1;
 }
