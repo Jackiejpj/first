@@ -59,6 +59,7 @@ def main():
                           r"MAP_SHARED fork sharing PASS",
                           r"exec VMA cleanup PASS",
                           r"mmapcowtest: ALL PASS"], 60),
+            ("rustmemtest", [r"rustmemtest: PASS"], 30),
         ]
         if args.superpages:
             cases.insert(7, ("vmmeta kernel", [r"page table 0x", r" superpage"], 60))

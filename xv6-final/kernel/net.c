@@ -6,22 +6,29 @@
 #include "proc.h"
 #include "defs.h"
 #include "net.h"
+#include "rustmem.h"
 
 #define PORTS 32
-#define DEPTH 16
 #define MAXDATA 1472
 static uint8 local_mac[] = {0x52,0x54,0,0x12,0x34,0x56};
 static uint8 host_mac[] = {0x52,0x55,0x0a,0,2,2};
 static uint32 local_ip = MAKE_IP_ADDR(10,0,2,15);
 static struct spinlock lock;
-struct packet { uint32 src; uint16 sport, len; char data[MAXDATA]; };
 struct endpoint {
-  int port, owner, head, count;
-  struct packet *q[DEPTH];
+  int port, owner;
+  struct rxqueue queue;
 };
 static struct endpoint ports[PORTS];
 
-void netinit(void) { initlock(&lock,"udp"); }
+void
+netinit(void)
+{
+  initlock(&lock,"udp");
+  uint64 before = freemem();
+  if(rust_memcheck(sizeof(struct rxqueue)) || freemem() != before)
+    panic("rust page ownership");
+  printf("rustmem: zeroing, drop and queue cleanup PASS\n");
+}
 
 // 以下查找与回收均在持锁时进行。0 表示空槽。
 static struct endpoint *
@@ -35,11 +42,7 @@ lookup(int port)
 static void
 clearport(struct endpoint *e)
 {
-  while(e->count){
-    kfree(e->q[e->head]);
-    e->head=(e->head+1)%DEPTH;
-    e->count--;
-  }
+  rust_drain(&e->queue);
   memset(e,0,sizeof(*e));
   wakeup(e);
 }
@@ -107,21 +110,12 @@ sys_recv(void)
       release(&lock);
       return -1;
     }
-    if(e->count) break;
+    if(rust_pending(&e->queue)) break;
     sleep(e,&lock);
   }
-  struct packet *pkt=e->q[e->head];
-  e->q[e->head]=0;
-  e->head=(e->head+1)%DEPTH;
-  e->count--;
+  void *token = rust_take(&e->queue);
   release(&lock);
-  int n=pkt->len<max ? pkt->len : max;
-  if(copyout(p->pagetable,src,(char*)&pkt->src,4)<0 ||
-     copyout(p->pagetable,sport,(char*)&pkt->sport,2)<0 ||
-     (n && copyout(p->pagetable,buf,pkt->data,n)<0))
-    n=-1;
-  kfree(pkt);
-  return n;
+  return rust_deliver(token, p->pagetable, src, sport, buf, max);
 }
 
 // 按网络字节序求和，支持未对齐的 IPv4 头和奇数字节负载。
@@ -214,17 +208,7 @@ net_rx(char *b,int len)
   acquire(&lock);
   struct endpoint *e=lookup(ntohs(u->dport));
   // 队满时丢弃新包，保留已排队的数据。
-  if(e && e->count<DEPTH){
-    struct packet *pkt=kalloc();
-    if(pkt){
-      pkt->src=ntohl(ip->ip_src);
-      pkt->sport=ntohs(u->sport);
-      pkt->len=n-8;
-      memmove(pkt->data,u+1,pkt->len);
-      e->q[(e->head+e->count)%DEPTH]=pkt;
-      e->count++;
-      wakeup(e);
-    }
-  }
+  if(e && rust_enqueue(&e->queue, ntohl(ip->ip_src), ntohs(u->sport), u+1, n-8))
+    wakeup(e);
   release(&lock);
 }
